@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    /* Language and environment */
+    "target": "ES2020",                  // Modern JS features
+    "module": "commonjs",                // Node-compatible modules
+    "lib": ["ES2020"],                   // Standard library
+
+    /* Paths and structure */
+    "rootDir": "src",                    // Source files live here
+    "outDir": "dist",                    // Compiled output goes here
+
+    /* Type safety */
+    "strict": true,                      // Enable all strict type checks
+    "esModuleInterop": true,             // Allow default imports from CommonJS
+    "skipLibCheck": true,                // Skip type checks on node_modules
+    "forceConsistentCasingInFileNames": true,
+
+    /* Module resolution */
+    "moduleResolution": "node",
+    "resolveJsonModule": true,           // Allow importing .json files
+    "types": ["jest", "node"]            // Include Jest + Node globals
+  },
+  "include": ["src"],                    // Compile everything in src/
+  "exclude": ["node_modules", "dist"]    // Ignore build output and deps
+}

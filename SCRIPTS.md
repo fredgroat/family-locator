@@ -1,0 +1,22 @@
+# NPM Scripts Guide - For Package.json
+
+- **build** → Compile TypeScript into `dist/`
+- **dev** → Run server with hot reload via nodemon
+- **start:dev** → Start server directly with ts-node
+- **start:prod** → Run compiled server from `dist/`
+- **startserver** → Alias for prod start
+- **stopserver** → Kill whatever is running on port 3000
+- **runall** → Orchestrator to run all test harnesses
+- **test:auth** → Run authentication harness
+- **test:users** → Run users harness
+- **test:locations** → Run locations harness
+- **test:groups** → Run groups harness
+- **test:group_members** → Run group members harness
+- **test:messages** → Run messages harness
+- **test:notifications** → Run notifications harness
+- **test:all** → Run all harnesses in sequence
+- **test** → Alias for `test:all`
+- **lint** → Lint TypeScript and JS files
+- **format** → Auto-format code with Prettier
+- **clean** → Remove `dist/` folder
+- **health** → Quick curl check of `/health` endpoint
