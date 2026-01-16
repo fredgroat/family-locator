@@ -1,5 +1,6 @@
+// src/routes/device_status.ts
 import { Router, Request, Response } from "express";
-import pool from "../db";
+import services from "../services";
 
 const router = Router();
 
@@ -22,32 +23,18 @@ router.post("/", async (req: Request, res: Response) => {
   }
 
   try {
-    const result = await pool.query(
-      `INSERT INTO device_status (
-          device_id, last_latitude, last_longitude, last_battery, is_online
-       )
-       VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (device_id)
-       DO UPDATE SET
-         last_latitude = COALESCE($2, device_status.last_latitude),
-         last_longitude = COALESCE($3, device_status.last_longitude),
-         last_battery = COALESCE($4, device_status.last_battery),
-         is_online = COALESCE($5, device_status.is_online),
-         last_seen = NOW()
-       RETURNING *`,
-      [
-        device_id,
-        last_latitude ?? null,
-        last_longitude ?? null,
-        last_battery ?? null,
-        is_online ?? null
-      ]
+    const entry = await services.deviceStatusService.upsertDeviceStatus(
+      Number(device_id),
+      last_latitude ?? null,
+      last_longitude ?? null,
+      last_battery ?? null,
+      is_online ?? null
     );
 
-    res.status(200).json({ entry: result.rows[0] });
+    res.status(200).json({ entry });
   } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
+    console.error("Service error:", err);
+    res.status(500).json({ error: "Internal server error" });
   }
 });
 
@@ -55,24 +42,20 @@ router.post("/", async (req: Request, res: Response) => {
 // GET STATUS FOR A DEVICE
 // ---------------------------------------------------------
 router.get("/device/:device_id", async (req: Request, res: Response) => {
-  const device_id = req.params.device_id;
+  const deviceId = Number(req.params.device_id);
 
   try {
-    const result = await pool.query(
-      `SELECT * FROM device_status WHERE device_id = $1`,
-      [device_id]
-    );
+    const entry = await services.deviceStatusService.getDeviceStatus(deviceId);
 
-    if (result.rows.length === 0) {
+    if (!entry) {
       return res.status(404).json({ error: "Status not found" });
     }
 
-    res.status(200).json({ entry: result.rows[0] });
+    res.status(200).json({ entry });
   } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
+    console.error("Service error:", err);
+    res.status(500).json({ error: "Internal server error" });
   }
 });
 
-// ---------------------------------------------------------
 export default router;

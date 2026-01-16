@@ -1,5 +1,6 @@
+// src/routes/geofences.ts
 import { Router, Request, Response } from "express";
-import pool from "../db";
+import services from "../services";
 
 const router = Router();
 
@@ -18,24 +19,19 @@ router.post("/", async (req: Request, res: Response) => {
   }
 
   try {
-    const result = await pool.query(
-      `INSERT INTO geofences (user_id, group_id, name, latitude, longitude, radius_meters)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING id, user_id, group_id, name, latitude, longitude, radius_meters, created_at`,
-      [
-        user_id,
-        group_id ?? null,
-        name,
-        latitude,
-        longitude,
-        radius_meters
-      ]
+    const entry = await services.geofenceService.createGeofence(
+      Number(user_id),
+      group_id ?? null,
+      name,
+      latitude,
+      longitude,
+      radius_meters
     );
 
-    res.status(201).json({ entry: result.rows[0] });
+    res.status(201).json({ entry });
   } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
+    console.error("Service error:", err);
+    res.status(500).json({ error: "Internal server error" });
   }
 });
 
@@ -44,16 +40,11 @@ router.post("/", async (req: Request, res: Response) => {
 // ---------------------------------------------------------
 router.get("/", async (_req: Request, res: Response) => {
   try {
-    const result = await pool.query(
-      `SELECT id, user_id, group_id, name, latitude, longitude, radius_meters, created_at
-       FROM geofences
-       ORDER BY created_at DESC`
-    );
-
-    res.status(200).json(result.rows);
+    const geofences = await services.geofenceService.getAllGeofences();
+    res.status(200).json(geofences);
   } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
+    console.error("Service error:", err);
+    res.status(500).json({ error: "Internal server error" });
   }
 });
 
@@ -61,24 +52,19 @@ router.get("/", async (_req: Request, res: Response) => {
 // GET SINGLE GEOFENCE
 // ---------------------------------------------------------
 router.get("/:id", async (req: Request, res: Response) => {
-  const id = req.params.id;
+  const id = Number(req.params.id);
 
   try {
-    const result = await pool.query(
-      `SELECT id, user_id, group_id, name, latitude, longitude, radius_meters, created_at
-       FROM geofences
-       WHERE id = $1`,
-      [id]
-    );
+    const entry = await services.geofenceService.getGeofenceById(id);
 
-    if (result.rows.length === 0) {
+    if (!entry) {
       return res.status(404).json({ error: "Geofence not found" });
     }
 
-    res.status(200).json({ entry: result.rows[0] });
+    res.status(200).json({ entry });
   } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
+    console.error("Service error:", err);
+    res.status(500).json({ error: "Internal server error" });
   }
 });
 
@@ -86,7 +72,8 @@ router.get("/:id", async (req: Request, res: Response) => {
 // UPDATE GEOFENCE
 // ---------------------------------------------------------
 router.put("/:id", async (req: Request, res: Response) => {
-  const id = req.params.id;
+  const id = Number(req.params.id);
+
   const { user_id, group_id, name, latitude, longitude, radius_meters } = req.body;
 
   if (
@@ -103,35 +90,24 @@ router.put("/:id", async (req: Request, res: Response) => {
   }
 
   try {
-    const result = await pool.query(
-      `UPDATE geofences
-       SET user_id = COALESCE($1, user_id),
-           group_id = COALESCE($2, group_id),
-           name = COALESCE($3, name),
-           latitude = COALESCE($4, latitude),
-           longitude = COALESCE($5, longitude),
-           radius_meters = COALESCE($6, radius_meters)
-       WHERE id = $7
-       RETURNING id, user_id, group_id, name, latitude, longitude, radius_meters, created_at`,
-      [
-        user_id ?? null,
-        group_id ?? null,
-        name ?? null,
-        latitude ?? null,
-        longitude ?? null,
-        radius_meters ?? null,
-        id
-      ]
+    const entry = await services.geofenceService.updateGeofence(
+      id,
+      user_id ?? null,
+      group_id ?? null,
+      name ?? null,
+      latitude ?? null,
+      longitude ?? null,
+      radius_meters ?? null
     );
 
-    if (result.rows.length === 0) {
+    if (!entry) {
       return res.status(404).json({ error: "Geofence not found" });
     }
 
-    res.status(200).json({ entry: result.rows[0] });
+    res.status(200).json({ entry });
   } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
+    console.error("Service error:", err);
+    res.status(500).json({ error: "Internal server error" });
   }
 });
 
@@ -139,24 +115,19 @@ router.put("/:id", async (req: Request, res: Response) => {
 // DELETE GEOFENCE
 // ---------------------------------------------------------
 router.delete("/:id", async (req: Request, res: Response) => {
-  const id = req.params.id;
+  const id = Number(req.params.id);
 
   try {
-    const result = await pool.query(
-      `DELETE FROM geofences
-       WHERE id = $1
-       RETURNING id, user_id, group_id, name, latitude, longitude, radius_meters, created_at`,
-      [id]
-    );
+    const entry = await services.geofenceService.deleteGeofence(id);
 
-    if (result.rows.length === 0) {
+    if (!entry) {
       return res.status(404).json({ error: "Geofence not found" });
     }
 
-    res.status(200).json({ entry: result.rows[0] });
+    res.status(200).json({ entry });
   } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
+    console.error("Service error:", err);
+    res.status(500).json({ error: "Internal server error" });
   }
 });
 

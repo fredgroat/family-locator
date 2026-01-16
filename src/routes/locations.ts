@@ -1,8 +1,6 @@
+// src/routes/locations.ts
 import { Router, Request, Response } from "express";
-import pool from "../db";
-
-import { runAlertEvaluation } from "../services/alertEngine";
-import { runGeofenceDetectionForLocation } from "../services/geofenceEngine";
+import services from "../services";
 
 const router = Router();
 
@@ -19,52 +17,27 @@ router.post("/", async (req: Request, res: Response) => {
   }
 
   try {
-    // 1. Insert into location_history
-    const result = await pool.query(
-      `INSERT INTO location_history (device_id, latitude, longitude)
-       VALUES ($1, $2, $3)
-       RETURNING id, device_id, latitude, longitude, timestamp`,
-      [device_id, latitude, longitude]
-    );
-
-    const location = result.rows[0];
-
-    // 2. Update device_status
-    await pool.query(
-      `UPDATE device_status
-       SET last_latitude = $1,
-           last_longitude = $2,
-           last_seen = NOW()
-       WHERE device_id = $3`,
-      [latitude, longitude, device_id]
-    );
-
-    // 3. Trigger alert engine
-    await runAlertEvaluation(device_id);
-
-    // 4. Trigger geofence engine for this location
-    await runGeofenceDetectionForLocation(location.id);
+    const location =
+      await services.locationService.createLocationWithEngines(
+        Number(device_id),
+        Number(latitude),
+        Number(longitude)
+      );
 
     res.status(201).json(location);
   } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
+    console.error("DB/engine error:", err);
+    res.status(500).json({ error: "Internal server error" });
   }
 });
-
 
 // ---------------------------------------------------------
 // GET /locations  (get all locations)
 // ---------------------------------------------------------
 router.get("/", async (req: Request, res: Response) => {
   try {
-    const result = await pool.query(
-      `SELECT id, user_id, latitude, longitude, recorded_at
-       FROM locations
-       ORDER BY recorded_at DESC`
-    );
-
-    res.json(result.rows);
+    const locations = await services.locationService.getAllLocations();
+    res.json(locations);
   } catch (err) {
     console.error("DB error:", err);
     res.status(500).json({ error: "Database error" });
@@ -78,18 +51,15 @@ router.get("/:id", async (req: Request, res: Response) => {
   const { id } = req.params;
 
   try {
-    const result = await pool.query(
-      `SELECT id, user_id, latitude, longitude, recorded_at
-       FROM locations
-       WHERE id = $1`,
-      [id]
+    const location = await services.locationService.getLocationById(
+      Number(id)
     );
 
-    if (result.rows.length === 0) {
+    if (!location) {
       return res.status(404).json({ error: "Location not found" });
     }
 
-    res.json(result.rows[0]);
+    res.json(location);
   } catch (err) {
     console.error("DB error:", err);
     res.status(500).json({ error: "Database error" });
@@ -103,14 +73,11 @@ router.delete("/:id", async (req: Request, res: Response) => {
   const { id } = req.params;
 
   try {
-    const result = await pool.query(
-      `DELETE FROM locations
-       WHERE id = $1
-       RETURNING id`,
-      [id]
+    const deleted = await services.locationService.deleteLocationById(
+      Number(id)
     );
 
-    if (result.rows.length === 0) {
+    if (!deleted) {
       return res.status(404).json({ error: "Location not found" });
     }
 
@@ -128,15 +95,11 @@ router.get("/user/:id", async (req: Request, res: Response) => {
   const { id } = req.params;
 
   try {
-    const result = await pool.query(
-      `SELECT id, user_id, latitude, longitude, recorded_at
-       FROM locations
-       WHERE user_id = $1
-       ORDER BY recorded_at DESC`,
-      [id]
-    );
-
-    res.json(result.rows);
+    const locations =
+      await services.locationService.getLocationsForUser(
+        Number(id)
+      );
+    res.json(locations);
   } catch (err) {
     console.error("DB error:", err);
     res.status(500).json({ error: "Database error" });
@@ -154,20 +117,16 @@ router.get("/latest", async (req: Request, res: Response) => {
   }
 
   try {
-    const result = await pool.query(
-      `SELECT id, user_id, latitude, longitude, recorded_at
-       FROM locations
-       WHERE user_id = $1
-       ORDER BY recorded_at DESC
-       LIMIT 1`,
-      [userId]
-    );
+    const location =
+      await services.locationService.getLatestLocationForUser(
+        Number(userId)
+      );
 
-    if (result.rows.length === 0) {
+    if (!location) {
       return res.status(404).json({ error: "No locations found" });
     }
 
-    res.json(result.rows[0]);
+    res.json(location);
   } catch (err) {
     console.error("DB error:", err);
     res.status(500).json({ error: "Database error" });
@@ -185,15 +144,12 @@ router.get("/history", async (req: Request, res: Response) => {
   }
 
   try {
-    const result = await pool.query(
-      `SELECT id, user_id, latitude, longitude, recorded_at
-       FROM locations
-       WHERE user_id = $1
-       ORDER BY recorded_at DESC`,
-      [userId]
-    );
+    const locations =
+      await services.locationService.getLocationHistoryForUser(
+        Number(userId)
+      );
 
-    res.json(result.rows);
+    res.json(locations);
   } catch (err) {
     console.error("DB error:", err);
     res.status(500).json({ error: "Database error" });

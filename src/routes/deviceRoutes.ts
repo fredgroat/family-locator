@@ -1,5 +1,6 @@
+// src/routes/deviceRoutes.ts
 import { Router, Request, Response } from "express";
-import pool from "../db";
+import services from "../services";
 
 const router = Router();
 
@@ -16,17 +17,16 @@ router.post("/", async (req: Request, res: Response) => {
   }
 
   try {
-    const result = await pool.query(
-      `INSERT INTO devices (user_id, device_token, platform)
-       VALUES ($1, $2, $3)
-       RETURNING id, user_id, device_token, platform, created_at`,
-      [user_id, device_token, platform]
+    const device = await services.deviceService.createDevice(
+      Number(user_id),
+      device_token,
+      platform
     );
 
-    res.status(201).json(result.rows[0]);
+    res.status(201).json(device);
   } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
+    console.error("Service error:", err);
+    res.status(500).json({ error: "Internal server error" });
   }
 });
 
@@ -35,16 +35,11 @@ router.post("/", async (req: Request, res: Response) => {
 // ---------------------------------------------------------
 router.get("/", async (_req: Request, res: Response) => {
   try {
-    const result = await pool.query(
-      `SELECT id, user_id, device_token, platform, created_at
-       FROM devices
-       ORDER BY created_at DESC`
-    );
-
-    res.json(result.rows);
+    const devices = await services.deviceService.getAllDevices();
+    res.json(devices);
   } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
+    console.error("Service error:", err);
+    res.status(500).json({ error: "Internal server error" });
   }
 });
 
@@ -53,21 +48,18 @@ router.get("/", async (_req: Request, res: Response) => {
 // ---------------------------------------------------------
 router.get("/:id", async (req: Request, res: Response) => {
   try {
-    const result = await pool.query(
-      `SELECT id, user_id, device_token, platform, created_at
-       FROM devices
-       WHERE id = $1`,
-      [req.params.id]
+    const device = await services.deviceService.getDeviceById(
+      Number(req.params.id)
     );
 
-    if (result.rows.length === 0) {
+    if (!device) {
       return res.status(404).json({ error: "Device not found" });
     }
 
-    res.json(result.rows[0]);
+    res.json(device);
   } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
+    console.error("Service error:", err);
+    res.status(500).json({ error: "Internal server error" });
   }
 });
 
@@ -76,19 +68,18 @@ router.get("/:id", async (req: Request, res: Response) => {
 // ---------------------------------------------------------
 router.delete("/:id", async (req: Request, res: Response) => {
   try {
-    const result = await pool.query(
-      `DELETE FROM devices WHERE id = $1 RETURNING id`,
-      [req.params.id]
+    const deleted = await services.deviceService.deleteDevice(
+      Number(req.params.id)
     );
 
-    if (result.rows.length === 0) {
+    if (!deleted) {
       return res.status(404).json({ error: "Device not found" });
     }
 
     res.status(204).send();
   } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
+    console.error("Service error:", err);
+    res.status(500).json({ error: "Internal server error" });
   }
 });
 

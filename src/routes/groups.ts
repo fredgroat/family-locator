@@ -1,12 +1,12 @@
+// src/routes/groups.ts
 import { Router, Request, Response } from "express";
-import pool from "../db";
+import services from "../services";
 
 const router = Router();
 
 // ---------------------------------------------------------
 // CREATE GROUP
 // ---------------------------------------------------------
-
 router.post("/", async (req: Request, res: Response) => {
   const { name, description, owner_id } = req.body;
 
@@ -19,61 +19,51 @@ router.post("/", async (req: Request, res: Response) => {
   }
 
   try {
-    const result = await pool.query(
-      `INSERT INTO groups (name, description, owner_id)
-       VALUES ($1, $2, $3)
-       RETURNING id, name, description, owner_id`,
-      [name, description || "", owner_id]
+    const entry = await services.groupService.createGroup(
+      name,
+      description || "",
+      Number(owner_id)
     );
 
-    res.status(201).json(result.rows[0]);
+    res.status(201).json(entry);
   } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
+    console.error("Service error:", err);
+    res.status(500).json({ error: "Internal server error" });
   }
 });
 
-
 // ---------------------------------------------------------
-// GET ALL GROUPS   ← NEW SECTION
+// GET ALL GROUPS
 // ---------------------------------------------------------
 router.get("/", async (_req: Request, res: Response) => {
   console.log(">>> GET /groups route LOADED");
 
   try {
-    const result = await pool.query(
-      `SELECT id, name, description
-       FROM groups
-       ORDER BY name ASC`
-    );
-    res.status(200).json(result.rows);
+    const groups = await services.groupService.getAllGroups();
+    res.status(200).json(groups);
   } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
+    console.error("Service error:", err);
+    res.status(500).json({ error: "Internal server error" });
   }
 });
-
 
 // ---------------------------------------------------------
 // GET GROUP BY ID
 // ---------------------------------------------------------
 router.get("/:id", async (req: Request, res: Response) => {
-  try {
-    const result = await pool.query(
-      `SELECT id, name, description
-       FROM groups
-       WHERE id = $1`,
-      [req.params.id]
-    );
+  const id = Number(req.params.id);
 
-    if (result.rows.length === 0) {
+  try {
+    const entry = await services.groupService.getGroupById(id);
+
+    if (!entry) {
       return res.status(404).json({ error: "Group not found" });
     }
 
-    res.json(result.rows[0]);
+    res.json(entry);
   } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
+    console.error("Service error:", err);
+    res.status(500).json({ error: "Internal server error" });
   }
 });
 
@@ -81,6 +71,7 @@ router.get("/:id", async (req: Request, res: Response) => {
 // UPDATE GROUP
 // ---------------------------------------------------------
 router.put("/:id", async (req: Request, res: Response) => {
+  const id = Number(req.params.id);
   const { name, description } = req.body;
 
   if (!name && description === undefined) {
@@ -90,27 +81,20 @@ router.put("/:id", async (req: Request, res: Response) => {
   }
 
   try {
-    const result = await pool.query(
-      `UPDATE groups
-       SET name = COALESCE($1, name),
-           description = COALESCE($2, description)
-       WHERE id = $3
-       RETURNING id, name, description`,
-      [
-        name || null,
-        description !== undefined ? description : null,
-        req.params.id
-      ]
+    const entry = await services.groupService.updateGroup(
+      id,
+      name ?? null,
+      description ?? null
     );
 
-    if (result.rows.length === 0) {
+    if (!entry) {
       return res.status(404).json({ error: "Group not found" });
     }
 
-    res.json(result.rows[0]);
+    res.json(entry);
   } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
+    console.error("Service error:", err);
+    res.status(500).json({ error: "Internal server error" });
   }
 });
 
@@ -118,20 +102,19 @@ router.put("/:id", async (req: Request, res: Response) => {
 // DELETE GROUP
 // ---------------------------------------------------------
 router.delete("/:id", async (req: Request, res: Response) => {
-  try {
-    const result = await pool.query(
-      `DELETE FROM groups WHERE id = $1 RETURNING id`,
-      [req.params.id]
-    );
+  const id = Number(req.params.id);
 
-    if (result.rows.length === 0) {
+  try {
+    const entry = await services.groupService.deleteGroup(id);
+
+    if (!entry) {
       return res.status(404).json({ error: "Group not found" });
     }
 
     res.status(204).send();
   } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
+    console.error("Service error:", err);
+    res.status(500).json({ error: "Internal server error" });
   }
 });
 

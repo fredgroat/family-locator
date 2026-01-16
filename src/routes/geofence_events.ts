@@ -1,5 +1,6 @@
+// src/routes/geofence_events.ts
 import { Router, Request, Response } from "express";
-import pool from "../db";
+import services from "../services";
 
 const router = Router();
 
@@ -24,17 +25,16 @@ router.post("/", async (req: Request, res: Response) => {
   }
 
   try {
-    const result = await pool.query(
-      `INSERT INTO geofence_events (geofence_id, device_id, event_type)
-       VALUES ($1, $2, $3)
-       RETURNING id, geofence_id, device_id, event_type, created_at`,
-      [geofence_id, device_id, event_type]
+    const entry = await services.geofenceEventService.createEvent(
+      Number(geofence_id),
+      Number(device_id),
+      event_type
     );
 
-    res.status(201).json({ entry: result.rows[0] });
+    res.status(201).json({ entry });
   } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
+    console.error("Service error:", err);
+    res.status(500).json({ error: "Internal server error" });
   }
 });
 
@@ -43,16 +43,11 @@ router.post("/", async (req: Request, res: Response) => {
 // ---------------------------------------------------------
 router.get("/", async (_req: Request, res: Response) => {
   try {
-    const result = await pool.query(
-      `SELECT id, geofence_id, device_id, event_type, created_at
-       FROM geofence_events
-       ORDER BY created_at DESC`
-    );
-
-    res.status(200).json(result.rows);
+    const events = await services.geofenceEventService.getAllEvents();
+    res.status(200).json(events);
   } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
+    console.error("Service error:", err);
+    res.status(500).json({ error: "Internal server error" });
   }
 });
 
@@ -60,24 +55,19 @@ router.get("/", async (_req: Request, res: Response) => {
 // GET SINGLE EVENT
 // ---------------------------------------------------------
 router.get("/:id", async (req: Request, res: Response) => {
-  const id = req.params.id;
+  const id = Number(req.params.id);
 
   try {
-    const result = await pool.query(
-      `SELECT id, geofence_id, device_id, event_type, created_at
-       FROM geofence_events
-       WHERE id = $1`,
-      [id]
-    );
+    const entry = await services.geofenceEventService.getEventById(id);
 
-    if (result.rows.length === 0) {
+    if (!entry) {
       return res.status(404).json({ error: "Event not found" });
     }
 
-    res.status(200).json({ entry: result.rows[0] });
+    res.status(200).json({ entry });
   } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
+    console.error("Service error:", err);
+    res.status(500).json({ error: "Internal server error" });
   }
 });
 
@@ -85,21 +75,17 @@ router.get("/:id", async (req: Request, res: Response) => {
 // GET EVENTS BY GEOFENCE
 // ---------------------------------------------------------
 router.get("/geofence/:geofence_id", async (req: Request, res: Response) => {
-  const geofence_id = req.params.geofence_id;
+  const geofenceId = Number(req.params.geofence_id);
 
   try {
-    const result = await pool.query(
-      `SELECT id, geofence_id, device_id, event_type, created_at
-       FROM geofence_events
-       WHERE geofence_id = $1
-       ORDER BY created_at DESC`,
-      [geofence_id]
+    const events = await services.geofenceEventService.getEventsByGeofence(
+      geofenceId
     );
 
-    res.status(200).json(result.rows);
+    res.status(200).json(events);
   } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
+    console.error("Service error:", err);
+    res.status(500).json({ error: "Internal server error" });
   }
 });
 
@@ -107,21 +93,17 @@ router.get("/geofence/:geofence_id", async (req: Request, res: Response) => {
 // GET EVENTS BY DEVICE
 // ---------------------------------------------------------
 router.get("/device/:device_id", async (req: Request, res: Response) => {
-  const device_id = req.params.device_id;
+  const deviceId = Number(req.params.device_id);
 
   try {
-    const result = await pool.query(
-      `SELECT id, geofence_id, device_id, event_type, created_at
-       FROM geofence_events
-       WHERE device_id = $1
-       ORDER BY created_at DESC`,
-      [device_id]
+    const events = await services.geofenceEventService.getEventsByDevice(
+      deviceId
     );
 
-    res.status(200).json(result.rows);
+    res.status(200).json(events);
   } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
+    console.error("Service error:", err);
+    res.status(500).json({ error: "Internal server error" });
   }
 });
 
@@ -129,24 +111,19 @@ router.get("/device/:device_id", async (req: Request, res: Response) => {
 // DELETE EVENT
 // ---------------------------------------------------------
 router.delete("/:id", async (req: Request, res: Response) => {
-  const id = req.params.id;
+  const id = Number(req.params.id);
 
   try {
-    const result = await pool.query(
-      `DELETE FROM geofence_events
-       WHERE id = $1
-       RETURNING id, geofence_id, device_id, event_type, created_at`,
-      [id]
-    );
+    const entry = await services.geofenceEventService.deleteEvent(id);
 
-    if (result.rows.length === 0) {
+    if (!entry) {
       return res.status(404).json({ error: "Event not found" });
     }
 
-    res.status(200).json({ entry: result.rows[0] });
+    res.status(200).json({ entry });
   } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
+    console.error("Service error:", err);
+    res.status(500).json({ error: "Internal server error" });
   }
 });
 

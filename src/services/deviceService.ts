@@ -1,0 +1,47 @@
+// src/services/deviceService.ts
+import pool from "../db";
+
+export async function createDevice(
+  userId: number,
+  deviceToken: string,
+  platform: string
+) {
+  const result = await pool.query(
+    `INSERT INTO devices (user_id, device_token, platform)
+     VALUES ($1, $2, $3)
+     RETURNING id, user_id, device_token, platform, created_at`,
+    [userId, deviceToken, platform]
+  );
+
+  return result.rows[0];
+}
+
+export async function getAllDevices() {
+  const result = await pool.query(
+    `SELECT id, user_id, device_token, platform, created_at
+     FROM devices
+     ORDER BY created_at DESC`
+  );
+
+  return result.rows;
+}
+
+export async function getDeviceById(id: number) {
+  const result = await pool.query(
+    `SELECT id, user_id, device_token, platform, created_at
+     FROM devices
+     WHERE id = $1`,
+    [id]
+  );
+
+  return result.rows[0] ?? null;
+}
+
+export async function deleteDevice(id: number) {
+  const result = await pool.query(
+    `DELETE FROM devices WHERE id = $1 RETURNING id`,
+    [id]
+  );
+
+  return result.rows[0] ?? null;
+}

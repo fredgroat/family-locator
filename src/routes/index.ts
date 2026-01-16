@@ -19,6 +19,8 @@ import notificationHistory from "./notification_history";
 import groups from "./groups";
 import groupMembers from "./group_members";
 
+import groupInviteRoutes from "./group_invites";
+
 import messages from "./messages";
 
 import users from "./users";
@@ -47,6 +49,8 @@ router.use("/notification-history", notificationHistory);
 
 router.use("/groups", groups);
 router.use("/group-members", groupMembers);
+
+router.use("/group-invites", groupInviteRoutes);
 
 router.use("/messages", messages);
 
