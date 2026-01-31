@@ -6,24 +6,25 @@ const router = Router();
 // ---------------------------------------------------------
 // CREATE NOTIFICATION
 // ---------------------------------------------------------
+
 router.post("/", async (req: Request, res: Response) => {
   console.log("▶ POST /notifications hit");
 
-  const { user_id, message, is_read } = req.body;
+  const { device_id, message, is_read } = req.body;
 
-  if (!user_id || !message) {
+  if (!device_id || !message) {
     return res.status(400).json({
-      error: "user_id and message are required"
+      error: "device_id and message are required"
     });
   }
 
   try {
     const result = await pool.query(
-      `INSERT INTO notifications (user_id, message, is_read)
+      `INSERT INTO notifications (device_id, message, is_read)
        VALUES ($1, $2, $3)
-       RETURNING id, user_id, message, is_read, created_at`,
+       RETURNING id, device_id, message, is_read, created_at`,
       [
-        user_id,
+        device_id,
         message,
         is_read ?? false
       ]
@@ -35,6 +36,7 @@ router.post("/", async (req: Request, res: Response) => {
     res.status(500).json({ error: "Database error" });
   }
 });
+
 
 // ---------------------------------------------------------
 // READ ALL NOTIFICATIONS
@@ -78,6 +80,31 @@ router.get("/:id", async (req: Request, res: Response) => {
     res.status(500).json({ error: "Database error" });
   }
 });
+
+// ---------------------------------------------------------
+// GET NOTIFICATIONS FOR A DEVICE (INBOX)
+// ---------------------------------------------------------
+router.get("/inbox/:deviceId", async (req: Request, res: Response) => {
+  console.log("▶ GET /notifications/inbox hit:", req.params.deviceId);
+
+  const deviceId = req.params.deviceId;
+
+  try {
+    const result = await pool.query(
+      `SELECT id, device_id, message, is_read, created_at
+       FROM notifications
+       WHERE device_id = $1
+       ORDER BY created_at DESC`,
+      [deviceId]
+    );
+
+    res.status(200).json({ notifications: result.rows });
+  } catch (err) {
+    console.error("DB error:", err);
+    res.status(500).json({ error: "Database error" });
+  }
+});
+
 
 // ---------------------------------------------------------
 // UPDATE NOTIFICATION

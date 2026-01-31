@@ -4,8 +4,10 @@ import pool from "../db";
 const router = Router();
 
 // ---------------------------------------------------------
-// CREATE ALERT EVENT
+// CREATE ALERT EVENT (Corrected to use service layer)
 // ---------------------------------------------------------
+import * as alertEventService from "../services/alertEventService";
+
 router.post("/", async (req: Request, res: Response) => {
   console.log("▶ POST /alert-events hit");
 
@@ -24,31 +26,21 @@ router.post("/", async (req: Request, res: Response) => {
   }
 
   try {
-    const result = await pool.query(
-      `INSERT INTO alert_events (
-          trigger_id,
-          device_id,
-          geofence_id,
-          event_type,
-          event_value
-       )
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING *`,
-      [
-        trigger_id,
-        device_id ?? null,
-        geofence_id ?? null,
-        event_type,
-        event_value ?? null
-      ]
+    const event = await alertEventService.createEvent(
+      trigger_id,
+      device_id ?? null,
+      geofence_id ?? null,
+      event_type,
+      event_value ?? null
     );
 
-    res.status(201).json({ entry: result.rows[0] });
+    res.status(201).json({ entry: event });
   } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
+    console.error("Service error:", err);
+    res.status(500).json({ error: "Internal server error" });
   }
 });
+
 
 // ---------------------------------------------------------
 // GET ALL EVENTS

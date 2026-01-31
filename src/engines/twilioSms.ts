@@ -1,6 +1,6 @@
 // src/services/notifications/twilioSms.ts
 
-import pool from "../../db";
+import pool from "../db";
 import { NotificationPayload } from "./notificationProvider";
 import twilio from "twilio";
 

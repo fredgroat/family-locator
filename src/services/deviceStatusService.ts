@@ -33,5 +33,45 @@ export async function getDeviceStatus(deviceId: number) {
     [deviceId]
   );
 
+
   return result.rows[0] ?? null;
 }
+
+
+export async function getLatestStatusForUser(userId: number) {
+  const result = await pool.query(
+    `SELECT ds.device_id,
+            ds.last_latitude,
+            ds.last_longitude,
+            ds.last_battery,
+            ds.is_online,
+            ds.last_seen
+     FROM device_status ds
+     JOIN devices d ON d.id = ds.device_id
+     WHERE d.user_id = $1
+     ORDER BY ds.last_seen DESC`,
+    [userId]
+  );
+
+  return result.rows;
+}
+
+export async function getActiveDevicesForUser(userId: number) {
+  const result = await pool.query(
+    `SELECT ds.device_id,
+            ds.last_latitude,
+            ds.last_longitude,
+            ds.last_battery,
+            ds.is_online,
+            ds.last_seen
+     FROM device_status ds
+     JOIN devices d ON d.id = ds.device_id
+     WHERE d.user_id = $1
+       AND ds.last_seen > NOW() - INTERVAL '5 minutes'
+     ORDER BY ds.last_seen DESC`,
+    [userId]
+  );
+
+  return result.rows;
+}
+

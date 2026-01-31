@@ -1,8 +1,11 @@
 import express from "express";
 
 import locations from "./locations";
+
+import browserDevices from "./browserDevices";
+
 import deviceRoutes from "./deviceRoutes";
-import deviceStatus from "./device_status";
+import deviceStatusRoutes from "./device_status";
 import deviceHeartbeat from "./device_heartbeat";
 import deviceSettings from "./device_settings";
 
@@ -32,8 +35,11 @@ import health from "./health";
 const router = express.Router();
 
 router.use("/locations", locations);
+
+router.use("/browser-devices", browserDevices);
+
 router.use("/devices", deviceRoutes);
-router.use("/device-status", deviceStatus);
+router.use("/device-status", deviceStatusRoutes);
 router.use("/device-heartbeat", deviceHeartbeat);
 router.use("/device-settings", deviceSettings);
 
@@ -50,7 +56,7 @@ router.use("/notification-history", notificationHistory);
 router.use("/groups", groups);
 router.use("/group-members", groupMembers);
 
-router.use("/group-invites", groupInviteRoutes);
+router.use("/groups/invites", groupInviteRoutes);
 
 router.use("/messages", messages);
 

@@ -83,4 +83,27 @@ router.delete("/:id", async (req: Request, res: Response) => {
   }
 });
 
+// ---------------------------------------------------------
+// ⭐ NEW — REGISTER DEVICE (Browser / External Token)
+// ---------------------------------------------------------
+router.post("/register", async (req: Request, res: Response) => {
+  try {
+    const { device_token } = req.body;
+
+    if (!device_token) {
+      return res.status(400).json({ error: "device_token is required" });
+    }
+
+    // Calls the new service function you added in Step 1A
+    const device = await services.deviceService.registerDevice(device_token);
+
+    return res.json({
+      device_id: device.id   // numeric ID returned to the browser
+    });
+  } catch (err) {
+    console.error("❌ Device registration failed:", err);
+    return res.status(500).json({ error: "Device registration failed" });
+  }
+});
+
 export default router;

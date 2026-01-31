@@ -1,6 +1,6 @@
 import { Router, Request, Response } from "express";
 import pool from "../db";
-import { runGeofenceDetectionForLocation } from "../services/geofenceEngine";
+import { runGeofenceDetectionForLocation } from "../engines/geofenceEngine";
 
 const router = Router();
 

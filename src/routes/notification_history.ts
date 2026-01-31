@@ -45,4 +45,25 @@ router.post("/", async (req: Request, res: Response) => {
 });
 
 // ---------------------------------------------------------
+// GET ALL HISTORY ENTRIES
+// ---------------------------------------------------------
+router.get("/", async (_req: Request, res: Response) => {
+  console.log("▶ GET /notification-history hit");
+
+  try {
+    const result = await pool.query(
+      `SELECT *
+       FROM notification_history
+       ORDER BY delivered_at DESC`
+    );
+
+    res.json(result.rows);
+  } catch (err) {
+    console.error("DB error:", err);
+    res.status(500).json({ error: "Database error" });
+  }
+});
+
+
+// ---------------------------------------------------------
 export default router;

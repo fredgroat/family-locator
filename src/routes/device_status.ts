@@ -1,6 +1,7 @@
 // src/routes/device_status.ts
 import { Router, Request, Response } from "express";
 import services from "../services";
+import * as deviceStatusService from "../services/deviceStatusService";
 
 const router = Router();
 
@@ -57,5 +58,54 @@ router.get("/device/:device_id", async (req: Request, res: Response) => {
     res.status(500).json({ error: "Internal server error" });
   }
 });
+
+// Latest status for all devices belonging to a user
+router.get("/user", async (req, res) => {
+  try {
+    const userId = Number(req.query.userId);
+    if (!userId) {
+      return res.status(400).json({ error: "userId is required" });
+    }
+
+    const status = await deviceStatusService.getLatestStatusForUser(userId);
+    res.json(status);
+  } catch (err) {
+    console.error("DB error:", err);
+    res.status(500).json({ error: "Database error" });
+  }
+});
+
+// Latest status for a single device
+router.get("/device/:deviceId", async (req, res) => {
+  try {
+    const deviceId = Number(req.params.deviceId);
+    if (!deviceId) {
+      return res.status(400).json({ error: "Invalid deviceId" });
+    }
+
+    const status = await deviceStatusService.getDeviceStatus(deviceId);
+    res.json(status ?? {});
+  } catch (err) {
+    console.error("DB error:", err);
+    res.status(500).json({ error: "Database error" });
+  }
+});
+
+// Active devices for a user
+router.get("/active", async (req, res) => {
+  try {
+    const userId = Number(req.query.userId);
+    if (!userId) {
+      return res.status(400).json({ error: "userId is required" });
+    }
+
+    const devices = await deviceStatusService.getActiveDevicesForUser(userId);
+    res.json(devices);
+  } catch (err) {
+    console.error("DB error:", err);
+    res.status(500).json({ error: "Database error" });
+  }
+});
+
 
 export default router;

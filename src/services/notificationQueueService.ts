@@ -11,6 +11,14 @@ export async function createQueuedNotification(
   eventId: number | null,
   message: string
 ) {
+  console.log("→ createQueuedNotification called with:", {
+    userId,
+    deviceId,
+    triggerId,
+    eventId,
+    message
+  });
+
   const result = await pool.query(
     `INSERT INTO notification_queue (
         user_id,
@@ -24,18 +32,7 @@ export async function createQueuedNotification(
     [userId, deviceId, triggerId, eventId, message]
   );
 
+  console.log("→ Queue insert succeeded:", result.rows[0]);
+
   return result.rows[0];
-}
-
-// ---------------------------------------------------------
-// GET ALL PENDING NOTIFICATIONS
-// ---------------------------------------------------------
-export async function getAllQueuedNotifications() {
-  const result = await pool.query(
-    `SELECT *
-     FROM notification_queue
-     ORDER BY created_at DESC`
-  );
-
-  return result.rows;
 }

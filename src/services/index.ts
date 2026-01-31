@@ -4,10 +4,11 @@ import * as locationService from "./locationService";
 import * as deviceHeartbeatService from "./deviceHeartbeatService";
 import * as deviceStatusService from "./deviceStatusService";
 
+import browserDeviceService from "./browserDeviceService";
 import * as deviceService from "./deviceService";
 import * as deviceSettingsService from "./deviceSettingsService";
 
-import *as geofenceService from "./geofenceService";
+import * as geofenceService from "./geofenceService";
 import * as geofenceEventService from "./geofenceEventService";
 
 import * as alertEventService from "./alertEventService";
@@ -17,7 +18,7 @@ import * as notificationService from "./notificationService";
 import * as notificationQueueService from "./notificationQueueService";
 import * as notificationHistoryService from "./notificationHistoryService";
 
-import * as groupService from "./groupService";
+import groupService from "./groupService";
 import * as groupMemberService from "./groupMemberService";
 
 import * as groupInviteService from "./groupInviteService";
@@ -58,6 +59,9 @@ const services = {
   //authService,
 
   systemJobService,
+
+  // ⭐ NEW EXPORT
+  browserDeviceService,
 };
 
 export default services;

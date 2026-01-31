@@ -1,7 +1,7 @@
 // src/services/notifications/firebasePush.ts
 
 import axios from "axios";
-import pool from "../../db";
+import pool from "../db";
 import { NotificationPayload } from "./notificationProvider";
 
 const FCM_URL = "https://fcm.googleapis.com/fcm/send";

@@ -1,155 +1,123 @@
-// src/routes/locations.ts
-import { Router, Request, Response } from "express";
-import services from "../services";
+import express from "express";
+import pool from "../db";
 
-const router = Router();
+const router = express.Router();
 
-// ---------------------------------------------------------
-// POST /locations  (ingest a new device location)
-// ---------------------------------------------------------
-router.post("/", async (req: Request, res: Response) => {
-  const { device_id, latitude, longitude } = req.body;
+/**
+ * ---------------------------------------------------------
+ * POST /locations
+ * Device sends its current location
+ * ---------------------------------------------------------
+ */
+router.post("/", async (req, res) => {
+  const { device_id, lat, lng, accuracy } = req.body;
 
-  if (!device_id || !latitude || !longitude) {
+  if (!device_id || lat == null || lng == null) {
     return res.status(400).json({
-      error: "device_id, latitude, longitude required"
+      error: "device_id, lat, and lng are required",
     });
   }
 
   try {
-    const location =
-      await services.locationService.createLocationWithEngines(
-        Number(device_id),
-        Number(latitude),
-        Number(longitude)
-      );
-
-    res.status(201).json(location);
-  } catch (err) {
-    console.error("DB/engine error:", err);
-    res.status(500).json({ error: "Internal server error" });
-  }
-});
-
-// ---------------------------------------------------------
-// GET /locations  (get all locations)
-// ---------------------------------------------------------
-router.get("/", async (req: Request, res: Response) => {
-  try {
-    const locations = await services.locationService.getAllLocations();
-    res.json(locations);
-  } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
-  }
-});
-
-// ---------------------------------------------------------
-// GET /locations/:id  (get a single location by ID)
-// ---------------------------------------------------------
-router.get("/:id", async (req: Request, res: Response) => {
-  const { id } = req.params;
-
-  try {
-    const location = await services.locationService.getLocationById(
-      Number(id)
+    const result = await pool.query(
+      `INSERT INTO device_locations (device_id, lat, lng, accuracy)
+       VALUES ($1, $2, $3, $4)
+       RETURNING *`,
+      [device_id, lat, lng, accuracy || null]
     );
 
-    if (!location) {
-      return res.status(404).json({ error: "Location not found" });
-    }
-
-    res.json(location);
+    res.status(201).json({
+      status: "ok",
+      location: result.rows[0],
+    });
   } catch (err) {
     console.error("DB error:", err);
     res.status(500).json({ error: "Database error" });
   }
 });
 
-// ---------------------------------------------------------
-// DELETE /locations/:id  (delete a location)
-// ---------------------------------------------------------
-router.delete("/:id", async (req: Request, res: Response) => {
-  const { id } = req.params;
+/**
+ * ---------------------------------------------------------
+ * GET /locations/device/:deviceId
+ * Latest location for a device
+ * ---------------------------------------------------------
+ */
+router.get("/device/:deviceId", async (req, res) => {
+  const { deviceId } = req.params;
 
   try {
-    const deleted = await services.locationService.deleteLocationById(
-      Number(id)
+    const result = await pool.query(
+      `SELECT *
+       FROM device_locations
+       WHERE device_id = $1
+       ORDER BY timestamp DESC
+       LIMIT 1`,
+      [deviceId]
     );
 
-    if (!deleted) {
-      return res.status(404).json({ error: "Location not found" });
-    }
-
-    res.json({ success: true, deleted_id: id });
+    res.json({
+      location: result.rows[0] || null,
+    });
   } catch (err) {
     console.error("DB error:", err);
     res.status(500).json({ error: "Database error" });
   }
 });
 
-// ---------------------------------------------------------
-// GET /locations/user/:id  (all locations for a user)
-// ---------------------------------------------------------
-router.get("/user/:id", async (req: Request, res: Response) => {
-  const { id } = req.params;
+/**
+ * ---------------------------------------------------------
+ * GET /locations/group/:groupId
+ * Latest locations for all group members
+ * ---------------------------------------------------------
+ */
+router.get("/group/:groupId", async (req, res) => {
+  const { groupId } = req.params;
 
   try {
-    const locations =
-      await services.locationService.getLocationsForUser(
-        Number(id)
-      );
-    res.json(locations);
+    const result = await pool.query(
+      `SELECT l.*
+       FROM group_members gm
+       JOIN device_locations l ON l.device_id = gm.device_id
+       WHERE gm.group_id = $1
+       AND l.timestamp = (
+         SELECT MAX(timestamp)
+         FROM device_locations
+         WHERE device_id = gm.device_id
+       )`,
+      [groupId]
+    );
+
+    res.json({
+      locations: result.rows,
+    });
   } catch (err) {
     console.error("DB error:", err);
     res.status(500).json({ error: "Database error" });
   }
 });
 
-// ---------------------------------------------------------
-// GET /locations/latest?userId=1
-// ---------------------------------------------------------
-router.get("/latest", async (req: Request, res: Response) => {
-  const userId = req.query.userId;
-
-  if (!userId) {
-    return res.status(400).json({ error: "userId query param required" });
-  }
-
-  try {
-    const location =
-      await services.locationService.getLatestLocationForUser(
-        Number(userId)
-      );
-
-    if (!location) {
-      return res.status(404).json({ error: "No locations found" });
-    }
-
-    res.json(location);
-  } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
-  }
-});
-
-// ---------------------------------------------------------
-// GET /locations/history?userId=1
-// ---------------------------------------------------------
-router.get("/history", async (req: Request, res: Response) => {
-  const userId = req.query.userId;
-
-  if (!userId) {
-    return res.status(400).json({ error: "userId query param required" });
-  }
+/**
+ * ---------------------------------------------------------
+ * ⭐ NEW — GET /locations/history/:deviceId
+ * Last 10 locations for a device (for trails)
+ * ---------------------------------------------------------
+ */
+router.get("/history/:deviceId", async (req, res) => {
+  const { deviceId } = req.params;
 
   try {
-    const locations =
-      await services.locationService.getLocationHistoryForUser(
-        Number(userId)
-      );
+    const result = await pool.query(
+      `SELECT *
+       FROM device_locations
+       WHERE device_id = $1
+       ORDER BY timestamp DESC
+       LIMIT 10`,
+      [deviceId]
+    );
 
-    res.json(locations);
+    res.json({
+      history: result.rows,
+    });
   } catch (err) {
     console.error("DB error:", err);
     res.status(500).json({ error: "Database error" });

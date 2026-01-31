@@ -45,3 +45,28 @@ export async function deleteDevice(id: number) {
 
   return result.rows[0] ?? null;
 }
+
+// ---------------------------------------------------------
+// ⭐ NEW — REGISTER DEVICE (Browser / External Token)
+// ---------------------------------------------------------
+export async function registerDevice(deviceToken: string) {
+  // 1. Check if device already exists
+  const existing = await pool.query(
+    `SELECT id FROM devices WHERE device_token = $1`,
+    [deviceToken]
+  );
+
+  if (existing.rows.length > 0) {
+    return existing.rows[0]; // { id: number }
+  }
+
+  // 2. Create new device
+  const result = await pool.query(
+    `INSERT INTO devices (device_token, platform, is_active)
+     VALUES ($1, 'browser', true)
+     RETURNING id`,
+    [deviceToken]
+  );
+
+  return result.rows[0]; // { id: number }
+}

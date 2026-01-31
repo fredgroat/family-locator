@@ -1,51 +1,43 @@
+// src/engines/deviceOfflineEngine.ts
+
 import pool from "../db";
-import { runAlertEvaluation } from "./alertEngine";
+import * as alertEventService from "../services/alertEventService";
 
-const OFFLINE_THRESHOLD_MINUTES = 10; // You can adjust this
+// ---------------------------------------------------------
+// OFFLINE ENGINE ENTRY POINT
+// ---------------------------------------------------------
+export async function runDeviceOfflineCheck(deviceId: number) {
+  console.log("▶ Device Offline Engine running for device:", deviceId);
 
-export async function runDeviceOfflineCheck() {
-  console.log("▶ Device offline engine running...");
-
-  // 1. Find devices whose last location update is older than threshold
-  const result = await pool.query(
-    `
-    SELECT d.id AS device_id, d.user_id, d.last_seen_at
-    FROM devices d
-    WHERE d.last_seen_at IS NOT NULL
-      AND d.is_offline = FALSE
-      AND d.last_seen_at < NOW() - INTERVAL '${OFFLINE_THRESHOLD_MINUTES} minutes'
-    `
+  const status = await pool.query(
+    `SELECT last_seen FROM device_status WHERE device_id = $1`,
+    [deviceId]
   );
 
-  if (result.rows.length === 0) {
-    console.log("✔ No devices to mark offline");
+  if (status.rows.length === 0) {
+    console.log("⚠ No device_status found for device:", deviceId);
     return;
   }
 
-  console.log(`⚠ Found ${result.rows.length} device(s) that appear offline`);
+  const { last_seen } = status.rows[0];
 
-  for (const row of result.rows) {
-    const { device_id, user_id, last_seen_at } = row;
+  if (!last_seen) return;
 
-    console.log(
-      `→ Marking device ${device_id} offline (last seen: ${last_seen_at})`
-    );
+  const minutesSinceSeen =
+    (Date.now() - new Date(last_seen).getTime()) / 1000 / 60;
 
-    // 2. Mark device offline
-    await pool.query(
-      `
-      UPDATE devices
-      SET is_offline = TRUE, offline_at = NOW()
-      WHERE id = $1
-      `,
-      [device_id]
-    );
-
-    // 3. Trigger an alert for the user
-    // 3. Trigger alert evaluation for this device
-    await runAlertEvaluation(device_id);
-
+  if (minutesSinceSeen < 10) {
+    return; // device is fine
   }
 
-  console.log("✔ Device offline engine completed");
+  console.log("⚠ Device offline detected:", minutesSinceSeen, "minutes");
+
+  // PATCH: Replace direct INSERT with unified service call
+  await alertEventService.createEvent(
+    /* triggerId */ 3,          // replace with real trigger lookup
+    deviceId,
+    null,
+    "device_offline",
+    `${minutesSinceSeen}`
+  );
 }

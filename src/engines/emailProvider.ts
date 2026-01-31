@@ -1,6 +1,6 @@
 // src/services/notifications/emailProvider.ts
 
-import pool from "../../db";
+import pool from "../db";
 import { NotificationPayload } from "./notificationProvider";
 import sgMail from "@sendgrid/mail";
 
