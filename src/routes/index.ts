@@ -1,7 +1,6 @@
 import express from "express";
 
 import locations from "./locations";
-
 import browserDevices from "./browserDevices";
 
 import deviceRoutes from "./deviceRoutes";
@@ -19,10 +18,7 @@ import notifications from "./notifications";
 import notificationQueue from "./notification_queue";
 import notificationHistory from "./notification_history";
 
-import groups from "./groups";
-import groupMembers from "./group_members";
-
-import groupInviteRoutes from "./group_invites";
+import groups from "./groups";              // ⭐ NEW groups subsystem
 
 import messages from "./messages";
 
@@ -35,7 +31,6 @@ import health from "./health";
 const router = express.Router();
 
 router.use("/locations", locations);
-
 router.use("/browser-devices", browserDevices);
 
 router.use("/devices", deviceRoutes);
@@ -53,10 +48,11 @@ router.use("/notifications", notifications);
 router.use("/notification-queue", notificationQueue);
 router.use("/notification-history", notificationHistory);
 
-router.use("/groups", groups);
-router.use("/group-members", groupMembers);
+router.use("/groups", groups);             // ⭐ Correct mount point
 
-router.use("/groups/invites", groupInviteRoutes);
+// ❌ REMOVED: old group-members + old group-invites routes
+// router.use("/group-members", groupMembers);
+// router.use("/groups/invites", groupInviteRoutes);
 
 router.use("/messages", messages);
 

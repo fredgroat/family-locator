@@ -1,276 +1,197 @@
-import { Router, Request, Response } from "express";
-import services from "../services";
-import pool from "../db";
-
+// src/routes/groups.ts
+import { Router } from "express";
+import db from "../db";
 
 const router = Router();
 
+/*
+===========================================================
+GROUPS ROUTES — FULLY UPDATED
+Aligned with actual DB schema (group_invites.device_id TEXT)
+===========================================================
+*/
 
-// ---------------------------------------------------------
-// Helper: Suggest next group name
-// ---------------------------------------------------------
+/* ---------------------------------------------------------
+   GET /groups
+--------------------------------------------------------- */
+router.get("/", async (req, res) => {
+  try {
+    const result = await db.query(`
+      SELECT id, name, description, owner_id
+      FROM groups
+      ORDER BY name ASC
+    `);
 
-function suggestName(name: string): string {
-  const match = name.match(/^(.*?)(\s+)(\d+)$/);
-
-  if (!match) {
-    return `${name} 2`;
+    res.json({ groups: result.rows });
+  } catch (err) {
+    console.error("GET /groups error:", err);
+    res.status(500).json({ error: "Failed to load groups" });
   }
-
-  const base = match[1];
-  const space = match[2];
-  const num = parseInt(match[3], 10);
-
-  return `${base}${space}${num + 1}`;
-}
-
-
-// ---------------------------------------------------------
-// CREATE GROUP + auto-join device
-// ---------------------------------------------------------
-router.post("/", async (req: Request, res: Response) => {
-  const { name, description, owner_id, device_id } = req.body;
-
-  if (!name) {
-    return res.status(400).json({ error: "Group name is required" });
-  }
-
-  if (!owner_id) {
-    return res.status(400).json({ error: "owner_id is required" });
-  }
-
-  if (!device_id) {
-    return res.status(400).json({ error: "device_id is required" });
-  }
-try {
-
-  // 1. Create the group
-  const group = await services.groupService.createGroup(
-    name,
-    description || "",
-    Number(owner_id)
-  );
-
-  // 2. Auto-join the device
-  await pool.query(
-    `INSERT INTO group_members (group_id, device_id)
-     VALUES ($1, $2)`,
-    [group.id, device_id]
-  );
-
-  return res.status(201).json({
-    status: "created",
-    group,
-  });
-} catch (err: any) {
-  console.error("Service error:", err);
-
-  // 🛑 Postgres unique constraint violation
-  if (err.code === "23505") {
-    return res.status(200).json({
-      status: "exists",
-      message: "Group already exists",
-      suggestion: suggestName(name), // temporary until we add smarter logic
-    });
-  }
-
-  return res.status(500).json({ error: "Internal server error" });
-}
-
-
 });
 
-// ---------------------------------------------------------
-// GET INVITES (optionally filtered by deviceId)
-// ---------------------------------------------------------
-router.get("/invites", async (req: Request, res: Response) => {
-  const { deviceId } = req.query;
+/* ---------------------------------------------------------
+   GET /groups/invites?deviceId=xxx
+   FIXED: uses correct column "device_id"
+--------------------------------------------------------- */
+router.get("/invites", async (req, res) => {
+  const deviceId = req.query.deviceId;
 
   if (!deviceId) {
-    return res.status(400).json({ error: "Missing deviceId query parameter" });
+    return res.status(400).json({ error: "Missing deviceId" });
   }
 
   try {
-    const result = await pool.query(
-      `SELECT gi.id, g.name AS "groupName"
-       FROM group_invites gi
-       JOIN groups g ON g.id = gi.group_id
-       WHERE gi.device_id = $1`,
-      [deviceId]
+    const invites = await db.query(`
+      SELECT
+        gi.id,
+        gi.group_id AS "groupId",
+        g.name AS "groupName"
+      FROM group_invites gi
+      JOIN groups g ON gi.group_id = g.id
+      WHERE gi.device_id = $1
+      ORDER BY gi.id DESC
+    `, [deviceId]);
+
+    res.json({ invites: invites.rows });
+  } catch (err) {
+    console.error("GET /groups/invites error:", err);
+    res.status(500).json({ error: "Failed to load invites" });
+  }
+});
+
+/* ---------------------------------------------------------
+   POST /groups
+--------------------------------------------------------- */
+router.post("/", async (req, res) => {
+  const { name, description, owner_id, device_id } = req.body;
+
+  if (!name || !owner_id || !device_id) {
+    return res.status(400).json({ error: "Missing required fields" });
+  }
+
+  try {
+    // Check if group exists
+    const existing = await db.query(
+      `SELECT id FROM groups WHERE name = $1`,
+      [name]
     );
 
-    res.json({ invites: result.rows });
+    if (existing.rows.length > 0) {
+      return res.json({
+        status: "exists",
+        suggestion: `${name}-${Math.floor(Math.random() * 1000)}`
+      });
+    }
+
+    // Create group
+    const result = await db.query(`
+      INSERT INTO groups (name, description, owner_id)
+      VALUES ($1, $2, $3)
+      RETURNING id, name
+    `, [name, description, owner_id]);
+
+    const groupId = result.rows[0].id;
+
+    // Add creator to group
+    await db.query(`
+      INSERT INTO group_members (group_id, device_id)
+      VALUES ($1, $2)
+    `, [groupId, device_id]);
+
+    res.json({ status: "ok", group: result.rows[0] });
   } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
+    console.error("POST /groups error:", err);
+    res.status(500).json({ error: "Failed to create group" });
   }
 });
 
+/* ---------------------------------------------------------
+   POST /groups/:groupId/invite
+   FIXED: uses correct column "device_id"
+--------------------------------------------------------- */
+router.post("/:groupId/invite", async (req, res) => {
+  const groupId = Number(req.params.groupId);
+  const { accept, targetDeviceId, senderDeviceId } = req.body;
 
-// ---------------------------------------------------------
-// GET ALL GROUPS
-// ---------------------------------------------------------
-router.get("/", async (_req: Request, res: Response) => {
-  console.log(">>> GET /groups route LOADED");
-
-  try {
-    const groups = await services.groupService.getAllGroups();
-    res.status(200).json(groups);
-  } catch (err) {
-    console.error("Service error:", err);
-    res.status(500).json({ error: "Internal server error" });
+  if (!groupId) {
+    return res.status(400).json({ error: "Missing groupId" });
   }
-});
 
-// ---------------------------------------------------------
-// GET GROUPS (optionally filtered by deviceId)
-// ---------------------------------------------------------
-router.get("/", async (req: Request, res: Response) => {
-  const { deviceId } = req.query;
-
-  if (deviceId) {
-    console.log("▶ GET /groups?deviceId hit:", deviceId);
-
+  // Accepting an invite
+  if (accept === true) {
     try {
-      const result = await pool.query(
-        `
-        SELECT g.*
-        FROM group_members gm
-        JOIN groups g ON g.id = gm.group_id
-        WHERE gm.device_id = $1
-        `,
-        [deviceId]
-      );
+      // Add device to group
+      await db.query(`
+        INSERT INTO group_members (group_id, device_id)
+        VALUES ($1, $2)
+        ON CONFLICT DO NOTHING
+      `, [groupId, targetDeviceId]);
 
-      return res.json({ groups: result.rows });
+      // Remove invite
+      await db.query(`
+        DELETE FROM group_invites
+        WHERE group_id = $1 AND device_id = $2
+      `, [groupId, targetDeviceId]);
+
+      return res.json({ status: "accepted" });
     } catch (err) {
-      console.error("DB error:", err);
-      return res.status(500).json({ error: "Database error" });
+      console.error("Accept invite error:", err);
+      return res.status(500).json({ error: "Failed to accept invite" });
     }
   }
 
-  // fallback: return all groups
+  // Sending an invite
   try {
-    const groups = await services.groupService.getAllGroups();
-    return res.status(200).json(groups);
+    await db.query(`
+      INSERT INTO group_invites (group_id, device_id)
+      VALUES ($1, $2)
+    `, [groupId, targetDeviceId]);
+
+    res.json({ status: "sent" });
   } catch (err) {
-    console.error("Service error:", err);
-    return res.status(500).json({ error: "Internal server error" });
+    console.error("Send invite error:", err);
+    res.status(500).json({ error: "Failed to send invite" });
   }
 });
 
-// ---------------------------------------------------------
-// GET GROUP BY ID
-// ---------------------------------------------------------
-router.get("/:id", async (req: Request, res: Response) => {
-  const id = Number(req.params.id);
+/* ---------------------------------------------------------
+   GET /groups/:groupId
+--------------------------------------------------------- */
+router.get("/:groupId", async (req, res) => {
+  const groupId = Number(req.params.groupId);
 
   try {
-    const entry = await services.groupService.getGroupById(id);
+    const result = await db.query(`
+      SELECT id, name, description, owner_id
+      FROM groups
+      WHERE id = $1
+    `, [groupId]);
 
-    if (!entry) {
-      return res.status(404).json({ error: "Group not found" });
-    }
-
-    res.json(entry);
+    res.json({ group: result.rows[0] });
   } catch (err) {
-    console.error("Service error:", err);
-    res.status(500).json({ error: "Internal server error" });
+    console.error("GET /groups/:groupId error:", err);
+    res.status(500).json({ error: "Failed to load group" });
   }
 });
 
-// ---------------------------------------------------------
-// UPDATE GROUP
-// ---------------------------------------------------------
-router.put("/:id", async (req: Request, res: Response) => {
-  const id = Number(req.params.id);
-  const { name, description } = req.body;
-
-  if (!name && description === undefined) {
-    return res.status(400).json({
-      error: "At least one field (name or description) is required to update"
-    });
-  }
+/* ---------------------------------------------------------
+   GET /groups/:groupId/members
+--------------------------------------------------------- */
+router.get("/:groupId/members", async (req, res) => {
+  const groupId = Number(req.params.groupId);
 
   try {
-    const entry = await services.groupService.updateGroup(
-      id,
-      name ?? null,
-      description ?? null
-    );
+    const result = await db.query(`
+      SELECT device_id
+      FROM group_members
+      WHERE group_id = $1
+    `, [groupId]);
 
-    if (!entry) {
-      return res.status(404).json({ error: "Group not found" });
-    }
-
-    res.json(entry);
+    res.json({ members: result.rows });
   } catch (err) {
-    console.error("Service error:", err);
-    res.status(500).json({ error: "Internal server error" });
+    console.error("GET /groups/:groupId/members error:", err);
+    res.status(500).json({ error: "Failed to load members" });
   }
 });
-
-// ---------------------------------------------------------
-// DELETE GROUP
-// ---------------------------------------------------------
-router.delete("/:id", async (req: Request, res: Response) => {
-  const id = Number(req.params.id);
-
-  try {
-    const entry = await services.groupService.deleteGroup(id);
-
-    if (!entry) {
-      return res.status(404).json({ error: "Group not found" });
-    }
-
-    res.status(204).send();
-  } catch (err) {
-    console.error("Service error:", err);
-    res.status(500).json({ error: "Internal server error" });
-  }
-});
-
-// ---------------------------------------------------------
-// GET MEMBERS OF A GROUP
-// ---------------------------------------------------------
-router.get("/:id/members", async (req: Request, res: Response) => {
-  const groupId = Number(req.params.id);
-
-  try {
-    const members = await services.groupService.getGroupMembers(groupId);
-    res.json({ members });
-  } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
-  }
-});
-
-// ---------------------------------------------------------
-// INVITE A DEVICE TO A GROUP
-// ---------------------------------------------------------
-router.post("/:id/invite", async (req: Request, res: Response) => {
-  const groupId = Number(req.params.id);
-  const { targetDeviceId, senderDeviceId } = req.body;
-
-  if (!targetDeviceId || !senderDeviceId) {
-    return res.status(400).json({
-      error: "targetDeviceId and senderDeviceId are required"
-    });
-  }
-
-  try {
-    const invite = await services.groupService.inviteToGroup(
-      groupId,
-      targetDeviceId,
-      senderDeviceId
-    );
-
-    res.status(201).json({ status: "ok", invite });
-  } catch (err) {
-    console.error("DB error:", err);
-    res.status(500).json({ error: "Database error" });
-  }
-});
-
 
 export default router;
