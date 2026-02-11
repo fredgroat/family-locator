@@ -28,10 +28,16 @@ import auth from "./auth";
 import systemJobs from "./system_jobs";
 import health from "./health";
 
+// ⭐ NEW — Identity‑aware registration route
+import registerDevice from "./registerDevice";
+
 const router = express.Router();
 
 router.use("/locations", locations);
 router.use("/browser-devices", browserDevices);
+
+// ⭐ IMPORTANT: mount identity registration BEFORE /devices
+router.use("/register-device", registerDevice);
 
 router.use("/devices", deviceRoutes);
 router.use("/device-status", deviceStatusRoutes);
@@ -49,10 +55,6 @@ router.use("/notification-queue", notificationQueue);
 router.use("/notification-history", notificationHistory);
 
 router.use("/groups", groups);             // ⭐ Correct mount point
-
-// ❌ REMOVED: old group-members + old group-invites routes
-// router.use("/group-members", groupMembers);
-// router.use("/groups/invites", groupInviteRoutes);
 
 router.use("/messages", messages);
 

@@ -3,10 +3,9 @@ import pool from "../db";
 
 const router = Router();
 
-// ---------------------------------------------------------
-// CREATE NOTIFICATION
-// ---------------------------------------------------------
-
+/* ---------------------------------------------------------
+   CREATE NOTIFICATION
+--------------------------------------------------------- */
 router.post("/", async (req: Request, res: Response) => {
   console.log("▶ POST /notifications hit");
 
@@ -37,14 +36,13 @@ router.post("/", async (req: Request, res: Response) => {
   }
 });
 
-
-// ---------------------------------------------------------
-// READ ALL NOTIFICATIONS
-// ---------------------------------------------------------
+/* ---------------------------------------------------------
+   READ ALL NOTIFICATIONS
+--------------------------------------------------------- */
 router.get("/", async (_req: Request, res: Response) => {
   try {
     const result = await pool.query(
-      `SELECT id, user_id, message, is_read, created_at
+      `SELECT id, device_id, message, is_read, created_at
        FROM notifications
        ORDER BY created_at DESC`
     );
@@ -56,15 +54,15 @@ router.get("/", async (_req: Request, res: Response) => {
   }
 });
 
-// ---------------------------------------------------------
-// READ SINGLE NOTIFICATION
-// ---------------------------------------------------------
+/* ---------------------------------------------------------
+   READ SINGLE NOTIFICATION
+--------------------------------------------------------- */
 router.get("/:id", async (req: Request, res: Response) => {
-  const id = req.params.id; // UUID
+  const id = req.params.id;
 
   try {
     const result = await pool.query(
-      `SELECT id, user_id, message, is_read, created_at
+      `SELECT id, device_id, message, is_read, created_at
        FROM notifications
        WHERE id = $1`,
       [id]
@@ -81,9 +79,9 @@ router.get("/:id", async (req: Request, res: Response) => {
   }
 });
 
-// ---------------------------------------------------------
-// GET NOTIFICATIONS FOR A DEVICE (INBOX)
-// ---------------------------------------------------------
+/* ---------------------------------------------------------
+   GET NOTIFICATIONS FOR A DEVICE (INBOX)
+--------------------------------------------------------- */
 router.get("/inbox/:deviceId", async (req: Request, res: Response) => {
   console.log("▶ GET /notifications/inbox hit:", req.params.deviceId);
 
@@ -105,16 +103,103 @@ router.get("/inbox/:deviceId", async (req: Request, res: Response) => {
   }
 });
 
+/* ---------------------------------------------------------
+   GET UNREAD NOTIFICATIONS
+--------------------------------------------------------- */
+router.get("/unread/:deviceId", async (req: Request, res: Response) => {
+  const deviceId = req.params.deviceId;
 
-// ---------------------------------------------------------
-// UPDATE NOTIFICATION
-// ---------------------------------------------------------
+  try {
+    const result = await pool.query(
+      `SELECT id, device_id, message, is_read, created_at
+       FROM notifications
+       WHERE device_id = $1 AND is_read = false
+       ORDER BY created_at DESC`,
+      [deviceId]
+    );
+
+    res.status(200).json({ notifications: result.rows });
+  } catch (err) {
+    console.error("DB error:", err);
+    res.status(500).json({ error: "Database error" });
+  }
+});
+
+/* ---------------------------------------------------------
+   GET ARCHIVED NOTIFICATIONS
+--------------------------------------------------------- */
+router.get("/archive/:deviceId", async (req: Request, res: Response) => {
+  const deviceId = req.params.deviceId;
+
+  try {
+    const result = await pool.query(
+      `SELECT id, device_id, message, is_read, created_at
+       FROM notifications
+       WHERE device_id = $1 AND is_archived = true
+       ORDER BY created_at DESC`,
+      [deviceId]
+    );
+
+    res.status(200).json({ notifications: result.rows });
+  } catch (err) {
+    console.error("DB error:", err);
+    res.status(500).json({ error: "Database error" });
+  }
+});
+
+/* ---------------------------------------------------------
+   GET SENT NOTIFICATIONS
+--------------------------------------------------------- */
+router.get("/sent/:deviceId", async (req: Request, res: Response) => {
+  const deviceId = req.params.deviceId;
+
+  try {
+    const result = await pool.query(
+      `SELECT id, device_id, message, is_read, created_at
+       FROM notifications
+       WHERE device_id = $1
+       ORDER BY created_at DESC`,
+      [deviceId]
+    );
+
+    res.status(200).json({ notifications: result.rows });
+  } catch (err) {
+    console.error("DB error:", err);
+    res.status(500).json({ error: "Database error" });
+  }
+});
+
+/* ---------------------------------------------------------
+   GET SYSTEM NOTIFICATIONS
+--------------------------------------------------------- */
+router.get("/system/:deviceId", async (req: Request, res: Response) => {
+  const deviceId = req.params.deviceId;
+
+  try {
+    const result = await pool.query(
+      `SELECT id, device_id, message, is_read, created_at
+       FROM notifications
+       WHERE device_id = $1 AND type = 'system'
+       ORDER BY created_at DESC`,
+      [deviceId]
+    );
+
+    res.status(200).json({ notifications: result.rows });
+  } catch (err) {
+    console.error("DB error:", err);
+    res.status(500).json({ error: "Database error" });
+  }
+});
+
+/* ---------------------------------------------------------
+   UPDATE NOTIFICATION
+--------------------------------------------------------- */
 router.put("/:id", async (req: Request, res: Response) => {
-  const id = req.params.id; // UUID
-  const { user_id, message, is_read } = req.body;
+  const id = req.params.id;
+  const { device_id, message, is_read } = req.body;
 
   if (
-    user_id === undefined &&
+    device_id === undefined &&
     message === undefined &&
     is_read === undefined
   ) {
@@ -126,13 +211,13 @@ router.put("/:id", async (req: Request, res: Response) => {
   try {
     const result = await pool.query(
       `UPDATE notifications
-       SET user_id = COALESCE($1, user_id),
+       SET device_id = COALESCE($1, device_id),
            message = COALESCE($2, message),
            is_read = COALESCE($3, is_read)
        WHERE id = $4
-       RETURNING id, user_id, message, is_read, created_at`,
+       RETURNING id, device_id, message, is_read, created_at`,
       [
-        user_id ?? null,
+        device_id ?? null,
         message ?? null,
         is_read ?? null,
         id
@@ -150,17 +235,17 @@ router.put("/:id", async (req: Request, res: Response) => {
   }
 });
 
-// ---------------------------------------------------------
-// DELETE NOTIFICATION
-// ---------------------------------------------------------
+/* ---------------------------------------------------------
+   DELETE NOTIFICATION
+--------------------------------------------------------- */
 router.delete("/:id", async (req: Request, res: Response) => {
-  const id = req.params.id; // UUID
+  const id = req.params.id;
 
   try {
     const result = await pool.query(
       `DELETE FROM notifications
        WHERE id = $1
-       RETURNING id, user_id, message, is_read, created_at`,
+       RETURNING id, device_id, message, is_read, created_at`,
       [id]
     );
 

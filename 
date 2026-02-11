@@ -1,0 +1,47 @@
+                     List of relations
+ Schema |            Name             |   Type   |  Owner   
+--------+-----------------------------+----------+----------
+ public | alert_events                | table    | postgres
+ public | alert_events_id_seq         | sequence | postgres
+ public | alert_triggers              | table    | postgres
+ public | alert_triggers_id_seq       | sequence | postgres
+ public | browser_devices             | table    | postgres
+ public | browser_devices_id_seq      | sequence | postgres
+ public | device_heartbeat_log        | table    | postgres
+ public | device_heartbeat_log_id_seq | sequence | postgres
+ public | device_locations            | table    | postgres
+ public | device_locations_id_seq     | sequence | postgres
+ public | device_settings             | table    | postgres
+ public | device_settings_id_seq      | sequence | postgres
+ public | device_status               | table    | postgres
+ public | device_status_id_seq        | sequence | postgres
+ public | devices                     | table    | postgres
+ public | devices_id_seq              | sequence | postgres
+ public | geofence_events             | table    | postgres
+ public | geofence_events_id_seq      | sequence | postgres
+ public | geofences                   | table    | postgres
+ public | geofences_id_seq            | sequence | postgres
+ public | group_invites               | table    | postgres
+ public | group_invites_id_seq        | sequence | postgres
+ public | group_members               | table    | postgres
+ public | group_members_id_seq        | sequence | postgres
+ public | groups                      | table    | postgres
+ public | groups_id_seq               | sequence | postgres
+ public | location_history            | table    | postgres
+ public | location_history_id_seq     | sequence | postgres
+ public | locations                   | table    | postgres
+ public | locations_id_seq            | sequence | postgres
+ public | messages                    | table    | postgres
+ public | messages_id_seq             | sequence | postgres
+ public | notification_history        | table    | postgres
+ public | notification_history_id_seq | sequence | postgres
+ public | notification_queue          | table    | postgres
+ public | notification_queue_id_seq   | sequence | postgres
+ public | notifications               | table    | postgres
+ public | notifications_id_seq        | sequence | postgres
+ public | system_jobs                 | table    | postgres
+ public | system_jobs_id_seq          | sequence | postgres
+ public | users                       | table    | postgres
+ public | users_id_seq                | sequence | postgres
+(42 rows)
+
