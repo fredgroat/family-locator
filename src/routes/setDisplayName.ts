@@ -3,15 +3,9 @@ import pool from "../db";
 
 const router = express.Router();
 
-/**
- * POST /users/:userId/display-name
- * Body: { displayName: "Fred" }
- *
- * Updates the user's display_name field.
- */
-router.post("/:userId/display-name", async (req, res) => {
-  const userId = Number(req.params.userId);
-  const { displayName } = req.body;
+// POST /api/setDisplayName
+router.post("/", async (req, res) => {
+  const { userId, displayName } = req.body;
 
   if (!displayName) {
     return res.status(400).json({ error: "displayName is required" });

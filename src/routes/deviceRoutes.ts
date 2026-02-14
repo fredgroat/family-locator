@@ -94,16 +94,24 @@ router.post("/register", async (req: Request, res: Response) => {
       return res.status(400).json({ error: "device_token is required" });
     }
 
-    // Calls the new service function you added in Step 1A
+    // Create or fetch device
     const device = await services.deviceService.registerDevice(device_token);
 
+    // Fetch the associated user
+    const user = await services.userService.getUserById(device.user_id);
+
     return res.json({
-      device_id: device.id   // numeric ID returned to the browser
+      deviceId: device.id,
+      userId: device.user_id,
+      displayName: user?.display_name || null,
+      needsUserSetup: !user?.display_name
     });
+
   } catch (err) {
     console.error("❌ Device registration failed:", err);
     return res.status(500).json({ error: "Device registration failed" });
   }
 });
+
 
 export default router;

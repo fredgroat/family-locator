@@ -29,7 +29,7 @@ import systemJobs from "./system_jobs";
 import health from "./health";
 
 // ⭐ NEW — Identity‑aware registration route
-import registerDevice from "./registerDevice";
+import setDisplayName from "./setDisplayName";
 
 const router = express.Router();
 
@@ -37,7 +37,8 @@ router.use("/locations", locations);
 router.use("/browser-devices", browserDevices);
 
 // ⭐ IMPORTANT: mount identity registration BEFORE /devices
-router.use("/register-device", registerDevice);
+
+router.use("/setDisplayName", setDisplayName);
 
 router.use("/devices", deviceRoutes);
 router.use("/device-status", deviceStatusRoutes);
