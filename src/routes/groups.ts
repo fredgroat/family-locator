@@ -6,23 +6,48 @@ const router = Router();
 
 /*
 ===========================================================
-GROUPS ROUTES — FULLY UPDATED
-Aligned with actual DB schema (group_invites.device_id TEXT)
+GROUPS ROUTES — UPDATED TO INCLUDE MEMBERS IN GET /groups
+Schema aligned: group_members.device_id is now INTEGER
 ===========================================================
 */
 
 /* ---------------------------------------------------------
    GET /groups
+   Returns: groups + members[]
 --------------------------------------------------------- */
 router.get("/", async (req, res) => {
   try {
-    const result = await db.query(`
+    // 1. Fetch all groups
+    const groupsResult = await db.query(`
       SELECT id, name, description, owner_id
       FROM groups
       ORDER BY name ASC
     `);
 
-    res.json({ groups: result.rows });
+    const groups = groupsResult.rows;
+
+    // 2. For each group, fetch members with display names
+    for (const g of groups) {
+      const membersResult = await db.query(
+        `
+        SELECT
+          gm.device_id,
+          d.user_id,
+          u.display_name,
+          d.device_description
+        FROM group_members gm
+        LEFT JOIN devices d ON gm.device_id = d.id
+        LEFT JOIN users u ON d.user_id = u.id
+        WHERE gm.group_id = $1
+        ORDER BY gm.device_id ASC
+        `,
+        [g.id]
+      );
+
+      g.members = membersResult.rows;
+    }
+
+    res.json({ groups });
   } catch (err) {
     console.error("GET /groups error:", err);
     res.status(500).json({ error: "Failed to load groups" });
@@ -31,7 +56,6 @@ router.get("/", async (req, res) => {
 
 /* ---------------------------------------------------------
    GET /groups/invites?deviceId=xxx
-   FIXED: uses correct column "device_id"
 --------------------------------------------------------- */
 router.get("/invites", async (req, res) => {
   const deviceId = req.query.deviceId;
@@ -41,7 +65,8 @@ router.get("/invites", async (req, res) => {
   }
 
   try {
-    const invites = await db.query(`
+    const invites = await db.query(
+      `
       SELECT
         gi.id,
         gi.group_id AS "groupId",
@@ -50,7 +75,9 @@ router.get("/invites", async (req, res) => {
       JOIN groups g ON gi.group_id = g.id
       WHERE gi.device_id = $1
       ORDER BY gi.id DESC
-    `, [deviceId]);
+      `,
+      [deviceId]
+    );
 
     res.json({ invites: invites.rows });
   } catch (err) {
@@ -84,19 +111,25 @@ router.post("/", async (req, res) => {
     }
 
     // Create group
-    const result = await db.query(`
+    const result = await db.query(
+      `
       INSERT INTO groups (name, description, owner_id)
       VALUES ($1, $2, $3)
       RETURNING id, name
-    `, [name, description, owner_id]);
+      `,
+      [name, description, owner_id]
+    );
 
     const groupId = result.rows[0].id;
 
     // Add creator to group
-    await db.query(`
+    await db.query(
+      `
       INSERT INTO group_members (group_id, device_id)
       VALUES ($1, $2)
-    `, [groupId, device_id]);
+      `,
+      [groupId, device_id]
+    );
 
     res.json({ status: "ok", group: result.rows[0] });
   } catch (err) {
@@ -107,11 +140,10 @@ router.post("/", async (req, res) => {
 
 /* ---------------------------------------------------------
    POST /groups/:groupId/invite
-   FIXED: uses correct column "device_id"
 --------------------------------------------------------- */
 router.post("/:groupId/invite", async (req, res) => {
   const groupId = Number(req.params.groupId);
-  const { accept, targetDeviceId, senderDeviceId } = req.body;
+  const { accept, targetDeviceId } = req.body;
 
   if (!groupId) {
     return res.status(400).json({ error: "Missing groupId" });
@@ -121,17 +153,23 @@ router.post("/:groupId/invite", async (req, res) => {
   if (accept === true) {
     try {
       // Add device to group
-      await db.query(`
+      await db.query(
+        `
         INSERT INTO group_members (group_id, device_id)
         VALUES ($1, $2)
         ON CONFLICT DO NOTHING
-      `, [groupId, targetDeviceId]);
+        `,
+        [groupId, targetDeviceId]
+      );
 
       // Remove invite
-      await db.query(`
+      await db.query(
+        `
         DELETE FROM group_invites
         WHERE group_id = $1 AND device_id = $2
-      `, [groupId, targetDeviceId]);
+        `,
+        [groupId, targetDeviceId]
+      );
 
       return res.json({ status: "accepted" });
     } catch (err) {
@@ -142,10 +180,13 @@ router.post("/:groupId/invite", async (req, res) => {
 
   // Sending an invite
   try {
-    await db.query(`
+    await db.query(
+      `
       INSERT INTO group_invites (group_id, device_id)
       VALUES ($1, $2)
-    `, [groupId, targetDeviceId]);
+      `,
+      [groupId, targetDeviceId]
+    );
 
     res.json({ status: "sent" });
   } catch (err) {
@@ -161,11 +202,14 @@ router.get("/:groupId", async (req, res) => {
   const groupId = Number(req.params.groupId);
 
   try {
-    const result = await db.query(`
+    const result = await db.query(
+      `
       SELECT id, name, description, owner_id
       FROM groups
       WHERE id = $1
-    `, [groupId]);
+      `,
+      [groupId]
+    );
 
     res.json({ group: result.rows[0] });
   } catch (err) {
@@ -181,11 +225,21 @@ router.get("/:groupId/members", async (req, res) => {
   const groupId = Number(req.params.groupId);
 
   try {
-    const result = await db.query(`
-      SELECT device_id
-      FROM group_members
-      WHERE group_id = $1
-    `, [groupId]);
+    const result = await db.query(
+      `
+      SELECT
+        gm.device_id,
+        d.user_id,
+        u.display_name,
+        d.device_description
+      FROM group_members gm
+      LEFT JOIN devices d ON gm.device_id = d.id
+      LEFT JOIN users u ON d.user_id = u.id
+      WHERE gm.group_id = $1
+      ORDER BY gm.device_id ASC
+      `,
+      [groupId]
+    );
 
     res.json({ members: result.rows });
   } catch (err) {
