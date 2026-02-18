@@ -6,8 +6,9 @@ const router = Router();
 
 /*
 ===========================================================
-GROUPS ROUTES — UPDATED TO INCLUDE MEMBERS IN GET /groups
-Schema aligned: group_members.device_id is now INTEGER
+GROUPS ROUTES — USER‑OWNED GROUPS + DEVICE MEMBERSHIP
+owner_id = user_id
+group_members stores (group_id, user_id, device_id)
 ===========================================================
 */
 
@@ -26,18 +27,18 @@ router.get("/", async (req, res) => {
 
     const groups = groupsResult.rows;
 
-    // 2. For each group, fetch members with display names
+    // 2. For each group, fetch members with user + device info
     for (const g of groups) {
       const membersResult = await db.query(
         `
         SELECT
           gm.device_id,
-          d.user_id,
+          gm.user_id,
           u.display_name,
           d.device_description
         FROM group_members gm
         LEFT JOIN devices d ON gm.device_id = d.id
-        LEFT JOIN users u ON d.user_id = u.id
+        LEFT JOIN users u ON gm.user_id = u.id
         WHERE gm.group_id = $1
         ORDER BY gm.device_id ASC
         `,
@@ -88,11 +89,13 @@ router.get("/invites", async (req, res) => {
 
 /* ---------------------------------------------------------
    POST /groups
+   Creates a new group owned by a USER
+   Adds the creator's DEVICE as a member
 --------------------------------------------------------- */
 router.post("/", async (req, res) => {
-  const { name, description, owner_id, device_id } = req.body;
+  const { name, description, deviceId, userId } = req.body;
 
-  if (!name || !owner_id || !device_id) {
+  if (!name || !deviceId || !userId) {
     return res.status(400).json({ error: "Missing required fields" });
   }
 
@@ -110,25 +113,25 @@ router.post("/", async (req, res) => {
       });
     }
 
-    // Create group
+    // Create group — owner is the USER
     const result = await db.query(
       `
       INSERT INTO groups (name, description, owner_id)
       VALUES ($1, $2, $3)
       RETURNING id, name
       `,
-      [name, description, owner_id]
+      [name, description, userId]
     );
 
     const groupId = result.rows[0].id;
 
-    // Add creator to group
+    // Add creator's device as a member
     await db.query(
       `
-      INSERT INTO group_members (group_id, device_id)
-      VALUES ($1, $2)
+      INSERT INTO group_members (group_id, user_id, device_id)
+      VALUES ($1, $2, $3)
       `,
-      [groupId, device_id]
+      [groupId, userId, deviceId]
     );
 
     res.json({ status: "ok", group: result.rows[0] });
@@ -143,7 +146,7 @@ router.post("/", async (req, res) => {
 --------------------------------------------------------- */
 router.post("/:groupId/invite", async (req, res) => {
   const groupId = Number(req.params.groupId);
-  const { accept, targetDeviceId } = req.body;
+  const { accept, targetDeviceId, targetUserId } = req.body;
 
   if (!groupId) {
     return res.status(400).json({ error: "Missing groupId" });
@@ -152,14 +155,14 @@ router.post("/:groupId/invite", async (req, res) => {
   // Accepting an invite
   if (accept === true) {
     try {
-      // Add device to group
+      // Add device + user to group
       await db.query(
         `
-        INSERT INTO group_members (group_id, device_id)
-        VALUES ($1, $2)
+        INSERT INTO group_members (group_id, user_id, device_id)
+        VALUES ($1, $2, $3)
         ON CONFLICT DO NOTHING
         `,
-        [groupId, targetDeviceId]
+        [groupId, targetUserId, targetDeviceId]
       );
 
       // Remove invite
@@ -229,12 +232,12 @@ router.get("/:groupId/members", async (req, res) => {
       `
       SELECT
         gm.device_id,
-        d.user_id,
+        gm.user_id,
         u.display_name,
         d.device_description
       FROM group_members gm
       LEFT JOIN devices d ON gm.device_id = d.id
-      LEFT JOIN users u ON d.user_id = u.id
+      LEFT JOIN users u ON gm.user_id = u.id
       WHERE gm.group_id = $1
       ORDER BY gm.device_id ASC
       `,
@@ -247,5 +250,75 @@ router.get("/:groupId/members", async (req, res) => {
     res.status(500).json({ error: "Failed to load members" });
   }
 });
+
+/* ---------------------------------------------------------
+   GET /groups/:groupId/locations
+   Returns latest location per device in the group
+   Safe for empty groups and devices with no locations
+--------------------------------------------------------- */
+router.get("/:groupId/locations", async (req, res) => {
+  const groupId = Number(req.params.groupId);
+
+  if (!groupId) {
+    return res.status(400).json({ error: "Missing groupId" });
+  }
+
+  try {
+    // 1. Get all devices in the group
+    const members = await db.query(
+      `
+      SELECT gm.device_id, gm.user_id, u.display_name
+      FROM group_members gm
+      LEFT JOIN users u ON gm.user_id = u.id
+      WHERE gm.group_id = $1
+      ORDER BY gm.device_id ASC
+      `,
+      [groupId]
+    );
+
+    if (members.rows.length === 0) {
+      return res.json({ locations: [] });
+    }
+
+    // 2. For each device, get its latest location
+    const locations = [];
+
+    for (const m of members.rows) {
+      const loc = await db.query(
+        `
+        SELECT
+          device_id,
+          lat AS latitude,
+          lng AS longitude,
+          accuracy,
+          timestamp AS created_at
+       FROM device_locations
+        WHERE device_id = $1
+        ORDER BY timestamp DESC
+        LIMIT 1
+        `,
+        [m.device_id]
+      );
+
+      if (loc.rows.length > 0) {
+        locations.push({
+          deviceId: m.device_id,
+          userId: m.user_id,
+          displayName: m.display_name,
+          latitude: loc.rows[0].latitude,
+          longitude: loc.rows[0].longitude,
+          accuracy: loc.rows[0].accuracy,
+          timestamp: loc.rows[0].created_at,
+        });
+      }
+    }
+
+    res.json({ locations });
+  } catch (err) {
+    console.error("GET /groups/:groupId/locations error:", err);
+    res.status(500).json({ error: "Failed to load locations" });
+  }
+});
+
 
 export default router;
