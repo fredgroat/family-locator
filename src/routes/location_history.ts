@@ -28,10 +28,24 @@ router.post("/", async (req: Request, res: Response) => {
     );
 
     // Extract the inserted row
-    const entry = result.rows[0];
+const entry = result.rows[0];
 
-    // Run server-side geofence detection
-    await runGeofenceDetectionForLocation(entry.id);
+// Look up the user_id for this device
+const deviceResult = await pool.query(
+  `SELECT user_id FROM devices WHERE id = $1`,
+  [entry.device_id]
+);
+
+const userId = deviceResult.rows[0]?.user_id;
+
+// Run server-side geofence detection
+await runGeofenceDetectionForLocation(
+  entry.device_id,
+  userId,
+  entry.latitude,
+  entry.longitude,
+  entry.timestamp
+);
 
     // Respond to client
     res.status(201).json({ entry });

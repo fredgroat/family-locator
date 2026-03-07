@@ -1,8 +1,10 @@
 import { Router, Request, Response } from "express";
+import jwt from "jsonwebtoken";
+import db from "../db";
 
 const router = Router();
 
-// Temporary in‑memory store (replace with DB later)
+// Temporary in‑memory store (still here for now)
 let users: {
   id: number;
   username: string;
@@ -13,20 +15,20 @@ let users: {
 
 let nextId = 1;
 
-// ✅ REGISTER (POST /auth/register)
+// -------------------------------------------------------------
+// POST /auth/register  (unchanged for now)
+// -------------------------------------------------------------
 router.post("/register", (req: Request, res: Response) => {
   console.log("▶ POST /auth/register hit");
 
   const { username, password, email, mobile } = req.body;
 
-  // Required fields
   if (!username || !password) {
     return res.status(400).json({
       error: "username and password are required"
     });
   }
 
-  // Must provide at least one contact method
   if (!email && !mobile) {
     return res.status(400).json({
       error: "Either email or mobile is required"
@@ -46,27 +48,55 @@ router.post("/register", (req: Request, res: Response) => {
   res.status(201).json({ entry: newUser });
 });
 
-// ✅ LOGIN (POST /auth/login)
-router.post("/login", (req: Request, res: Response) => {
+// -------------------------------------------------------------
+// POST /auth/login  (REAL DB + JWT + correct password column)
+// -------------------------------------------------------------
+router.post("/login", async (req: Request, res: Response) => {
   console.log("▶ POST /auth/login hit");
 
-  const { username, password } = req.body;
+  const { email, password } = req.body;
 
-  if (!username || !password) {
+  if (!email || !password) {
     return res.status(400).json({
-      error: "username and password are required"
+      error: "email and password are required"
     });
   }
 
-  const user = users.find(
-    u => u.username === username && u.password === password
-  );
+  try {
+    const result = await db.query(
+      `SELECT id, email, password, is_admin
+       FROM users
+       WHERE email = $1`,
+      [email]
+    );
 
-  if (!user) {
-    return res.status(401).json({ error: "Invalid credentials" });
+    if (result.rows.length === 0) {
+      return res.status(401).json({ error: "Invalid credentials" });
+    }
+
+    const user = result.rows[0];
+
+    // TEMPORARY: plaintext password check
+    if (user.password !== password) {
+      return res.status(401).json({ error: "Invalid credentials" });
+    }
+
+    const token = jwt.sign(
+      {
+        id: user.id,
+        email: user.email,
+        is_admin: user.is_admin
+      },
+      process.env.JWT_SECRET!,
+      { expiresIn: "7d" }
+    );
+
+    res.json({ token });
+  } catch (err) {
+    console.error("Login error:", err);
+    res.status(500).json({ error: "Internal server error" });
   }
-
-  res.status(200).json({ entry: user });
 });
+
 
 export default router;
